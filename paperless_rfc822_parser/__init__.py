@@ -1,0 +1,1 @@
+default_app_config = "paperless_rfc822_parser.apps.PaperlessRfc822ParserConfig"

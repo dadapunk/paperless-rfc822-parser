@@ -1,0 +1,10 @@
+README.md
+pyproject.toml
+paperless_rfc822_parser/__init__.py
+paperless_rfc822_parser/parser.py
+paperless_rfc822_parser.egg-info/PKG-INFO
+paperless_rfc822_parser.egg-info/SOURCES.txt
+paperless_rfc822_parser.egg-info/dependency_links.txt
+paperless_rfc822_parser.egg-info/entry_points.txt
+paperless_rfc822_parser.egg-info/requires.txt
+paperless_rfc822_parser.egg-info/top_level.txt
