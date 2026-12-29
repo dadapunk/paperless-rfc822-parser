@@ -20,7 +20,7 @@ See related issues (all closed as "not a bug"):
 
 ## Solution
 
-This plugin registers as a third-party parser via Paperless-ngx's [entry point plugin system](https://docs.paperless-ngx.com/development/#making-custom-parsers). No modifications to Paperless-ngx source code are required.
+This plugin registers as a third-party parser via Paperless-ngx's entry point plugin system (`paperless_ngx.parsers` group, Paperless-ngx 3.x). No modifications to Paperless-ngx source code are required.
 
 ### What it does
 
@@ -70,7 +70,7 @@ podman restart paperless-ngx
 Check Paperless-ngx startup logs for:
 
 ```
-Loaded third-party parser 'RFC822 Email Parser' v1.0.0 (entrypoint: 'rfc822_parser')
+Loaded third-party parser 'RFC822 Email Parser' v2.0.0 by dadapunk (entrypoint: 'rfc822_parser').
 ```
 
 ## Configuration
@@ -136,8 +136,9 @@ ruff check --fix .
 
 ## Compatibility
 
-- Paperless-ngx v2.x+ (custom parser plugin system)
+- Paperless-ngx v3.x (entry point `paperless_ngx.parsers`)
 - Python 3.11+
+- v2.0.0 ported to ParserProtocol (v1.x targeted the removed `document_consumer_declaration` hook)
 - Tested with Podman on Proxmox LXC (unprivileged, ZFS/vfs storage)
 
 ## License

@@ -1,51 +1,113 @@
 from __future__ import annotations
 
+import datetime
 import email
 import email.policy
+import shutil
+import tempfile
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
+from typing import Self
 
 import html2text
-from django.conf import settings
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
+from PIL import ImageDraw
+from PIL import ImageFont
 
-from documents.parsers import DocumentParser
 from documents.parsers import ParseError
 
+if TYPE_CHECKING:
+    from types import TracebackType
 
-class RFC822EmailParser(DocumentParser):
+    from paperless.parsers import MetadataEntry
+    from paperless.parsers import ParserContext
+
+_SUPPORTED_MIME_TYPES: dict[str, str] = {
+    "message/rfc822": ".eml",
+}
+
+
+class RFC822EmailParser:
+    """Lightweight RFC822 email parser for Paperless-ngx 3.x.
+
+    Uses stdlib ``email`` + html2text instead of Tika/Gotenberg for HTML bodies.
+    Implements the ``paperless_ngx.parsers`` entry point protocol.
     """
-    Lightweight RFC822 email parser for Paperless-ngx.
-    Uses html2text instead of Tika/Gotenberg for HTML conversion.
-    """
 
-    logging_name = "paperless.parsing.rfc822"
+    name: str = "RFC822 Email Parser"
+    version: str = "2.0.0"
+    author: str = "dadapunk"
+    url: str = "https://github.com/dadapunk/paperless-rfc822-parser"
 
-    def get_settings(self):
+    @classmethod
+    def supported_mime_types(cls) -> dict[str, str]:
+        return _SUPPORTED_MIME_TYPES
+
+    @classmethod
+    def score(
+        cls,
+        mime_type: str,
+        filename: str,
+        path: Path | None = None,
+    ) -> int | None:
+        if mime_type in _SUPPORTED_MIME_TYPES:
+            return 20
         return None
 
-    def parse(self, document_path: Path, mime_type: str, file_name=None):
+    @property
+    def can_produce_archive(self) -> bool:
+        return False
+
+    @property
+    def requires_pdf_rendition(self) -> bool:
+        return False
+
+    def __init__(self) -> None:
+        self._tempdir = Path(tempfile.mkdtemp(prefix="paperless-rfc822-"))
+        self._text: str = ""
+        self._date: datetime.datetime | None = None
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        shutil.rmtree(self._tempdir, ignore_errors=True)
+
+    def configure(self, context: ParserContext) -> None:
+        pass
+
+    def parse(
+        self,
+        document_path: Path,
+        mime_type: str,
+        *,
+        produce_archive: bool = True,
+    ) -> None:
         try:
             with open(document_path, "rb") as f:
                 msg = email.message_from_binary_file(f, policy=email.policy.default)
         except Exception as e:
             raise ParseError(f"Failed to read email file: {e}") from e
 
-        self.date = self._extract_date(msg)
-        self.text = self._extract_text(msg)
+        self._date = self._extract_date(msg)
+        self._text = self._extract_text(msg)
 
-        if not self.text or not self.text.strip():
+        if not self._text or not self._text.strip():
             raise ParseError("No text content could be extracted from the email")
 
-    def _extract_date(self, msg):
+    def _extract_date(self, msg) -> datetime.datetime | None:
         date_str = msg.get("Date")
         if date_str:
             try:
                 dt = parsedate_to_datetime(date_str)
-                from django.utils.timezone import is_naive, make_aware
-
-                if is_naive(dt):
-                    return make_aware(dt)
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=datetime.timezone.utc)
                 return dt
             except (ValueError, TypeError):
                 pass
@@ -54,21 +116,10 @@ class RFC822EmailParser(DocumentParser):
     def _extract_text(self, msg) -> str:
         parts = []
 
-        subject = msg.get("Subject", "")
-        if subject:
-            parts.append(f"Subject: {subject}")
-
-        from_addr = msg.get("From", "")
-        if from_addr:
-            parts.append(f"From: {from_addr}")
-
-        to_addr = msg.get("To", "")
-        if to_addr:
-            parts.append(f"To: {to_addr}")
-
-        date_str = msg.get("Date", "")
-        if date_str:
-            parts.append(f"Date: {date_str}")
+        for header in ("Subject", "From", "To", "Date"):
+            value = msg.get(header, "")
+            if value:
+                parts.append(f"{header}: {value}")
 
         parts.append("")
 
@@ -130,10 +181,21 @@ class RFC822EmailParser(DocumentParser):
 
         return ""
 
+    def get_text(self) -> str:
+        return self._text
+
+    def get_date(self) -> datetime.datetime | None:
+        return self._date
+
+    def get_archive_path(self) -> Path | None:
+        return None
+
     def get_thumbnail(
-        self, document_path: Path, mime_type: str, file_name=None
+        self,
+        document_path: Path,
+        mime_type: str,
     ) -> Path:
-        thumb = self.tempdir / "thumb.webp"
+        thumb = self._tempdir / "thumb.webp"
         img = Image.new("RGB", (500, 700), color="white")
         draw = ImageDraw.Draw(img)
 
@@ -146,7 +208,7 @@ class RFC822EmailParser(DocumentParser):
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
                 20,
             )
-        except (OSError, IOError):
+        except OSError:
             font = ImageFont.load_default()
             font_title = font
 
@@ -171,8 +233,8 @@ class RFC822EmailParser(DocumentParser):
         draw.text((20, y), f"Subject: {subject}", fill="#333333", font=font)
         y += 40
 
-        if self.text:
-            preview = self.text[:500]
+        if self._text:
+            preview = self._text[:500]
             lines = []
             for line in preview.split("\n"):
                 if line.strip():
@@ -186,8 +248,19 @@ class RFC822EmailParser(DocumentParser):
         img.save(thumb, format="WEBP")
         return thumb
 
-    def extract_metadata(self, document_path: Path, mime_type: str):
-        result = []
+    def get_page_count(
+        self,
+        document_path: Path,
+        mime_type: str,
+    ) -> int | None:
+        return None
+
+    def extract_metadata(
+        self,
+        document_path: Path,
+        mime_type: str,
+    ) -> list[MetadataEntry]:
+        result: list[MetadataEntry] = []
         try:
             with open(document_path, "rb") as f:
                 msg = email.message_from_binary_file(f, policy=email.policy.default)
@@ -201,7 +274,7 @@ class RFC822EmailParser(DocumentParser):
                             "prefix": "mail",
                             "key": header.lower().replace("-", "_"),
                             "value": str(value),
-                        }
+                        },
                     )
         except Exception:
             pass

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "paperless-rfc822-parser"
-version = "1.0.0"
+version = "2.0.0"
 description = "Custom Paperless-ngx parser for message/rfc822 (.eml) email files"
 readme = "README.md"
 license = "MIT"
@@ -14,8 +14,14 @@ dependencies = [
     "Pillow>=10.0",
 ]
 
+[project.entry-points."paperless_ngx.parsers"]
+rfc822_parser = "paperless_rfc822_parser.parser:RFC822EmailParser"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
     "ruff>=0.4",
 ]
+
+[tool.setuptools]
+packages = ["paperless_rfc822_parser"]
