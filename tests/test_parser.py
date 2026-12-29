@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from datetime import datetime
+from datetime import timezone
 from pathlib import Path
 
 from documents.parsers import ParseError
@@ -40,8 +41,8 @@ class RFC822ParserTests(unittest.TestCase):
                 self.assertIn("Factura Bonpreu", text)
                 self.assertIn("Total: 12,50 EUR", text)
                 self.assertEqual(
-                    parser.get_date().astimezone(datetime.timezone.utc),
-                    datetime(2026, 1, 5, 9, 30, tzinfo=datetime.timezone.utc),
+                    parser.get_date().astimezone(timezone.utc),
+                    datetime(2026, 1, 5, 9, 30, tzinfo=timezone.utc),
                 )
                 self.assertIsNone(parser.get_archive_path())
                 self.assertIsNone(parser.get_page_count(path, "message/rfc822"))
